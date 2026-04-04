@@ -1,1 +1,38 @@
+# Environment
 .env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+
+# Virtual Environment
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# YOLO weights
+*.pt
+
+# Generated files
+book_description_*.json
+
+# Jupyter
+.ipynb_checkpoints/

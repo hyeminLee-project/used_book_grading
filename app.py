@@ -1,62 +1,97 @@
-import google.generativeai as genai 
+import google.generativeai as genai
 import streamlit as st
 from PIL import Image
 import numpy as np
 import requests
 import xml.etree.ElementTree as ET
 import json
+import logging
 from datetime import datetime
-from ultralytics import YOLO  # YOLOv8 로드
+from ultralytics import YOLO
 from dotenv import load_dotenv
 import os
-from typing import Optional  # Optional 추가
+from typing import Optional
+
+# 로깅 설정
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
 
 # 환경 변수 로드
 load_dotenv()
-my_api_key = os.getenv('GENAI_API_KEY')
-ttbkey = os.getenv('ALADIN_API_KEY')
 
-# Gemini API 및 알라딘 API 설정
-genai.configure(api_key=my_api_key)
+# 상수
+GEMINI_MODEL = "gemini-2.0-flash"
+GEMINI_API_KEY = os.getenv("GENAI_API_KEY")
+ALADIN_API_KEY = os.getenv("ALADIN_API_KEY")
+ALADIN_BASE_URL = "http://www.aladin.co.kr/ttb/api/ItemLookUp.aspx"
+ALADIN_NAMESPACE = {"ns": "http://www.aladin.co.kr/ttb/apiguide.aspx"}
+API_TIMEOUT = 10
 
-# 알라딘 API에서 도서 정보를 가져오는 함수
+QUALITY_PROMPT = (
+    "아래 4장의 이미지는 중고 서적의 앞표지, 뒷표지, 책등, 책배 사진입니다.\n"
+    "이미지를 분석하여 책의 품질 등급을 최상, 상, 중, 매입불가 중 하나로 평가하고, 그 이유를 설명해주세요.\n\n"
+    "도서 품질 평가 기준:\n"
+    "- 최상: 새것에 가까운 책, 변색 없음, 찢어진 흔적 없음, 닳은 흔적 없음, 낙서 없음.\n"
+    "- 상: 약간의 사용감은 있으나 깨끗한 책, 희미한 변색, 작은 얼룩, 찢어진 흔적 없음, 약간의 모서리 해짐.\n"
+    "- 중: 전체적인 변색, 2cm 이하의 찢어짐, 오염 있음, 낙서 있음.\n"
+    "- 매입불가: 2cm 초과한 찢어짐, 심한 오염 및 낙서, 물에 젖은 흔적.\n"
+)
+
+# API 키 검증
+if not GEMINI_API_KEY:
+    logger.warning("GENAI_API_KEY가 설정되지 않았습니다. .env 파일을 확인하세요.")
+if not ALADIN_API_KEY:
+    logger.warning("ALADIN_API_KEY가 설정되지 않았습니다. .env 파일을 확인하세요.")
+
+# Gemini API 설정
+genai.configure(api_key=GEMINI_API_KEY)
+
+
 def get_book_data_by_isbn(isbn: str) -> Optional[dict]:
-    url = f"http://www.aladin.co.kr/ttb/api/ItemLookUp.aspx?ttbkey={ttbkey}&itemIdType=ISBN&ItemId={isbn}&output=xml&Version=20131101&OptResult=usedList"
-    
+    """알라딘 API에서 도서 정보를 가져오는 함수"""
+    url = (
+        f"{ALADIN_BASE_URL}?ttbkey={ALADIN_API_KEY}"
+        f"&itemIdType=ISBN&ItemId={isbn}&output=xml"
+        f"&Version=20131101&OptResult=usedList"
+    )
+
     try:
-        response = requests.get(url)
-        response.raise_for_status()  # HTTP 에러 발생 시 예외 처리
+        response = requests.get(url, timeout=API_TIMEOUT)
+        response.raise_for_status()
 
         root = ET.fromstring(response.content)
-        namespace = {'ns': 'http://www.aladin.co.kr/ttb/apiguide.aspx'}
-        items = root.findall('.//ns:item', namespace)
+        items = root.findall(".//ns:item", ALADIN_NAMESPACE)
 
         if not items:
-            st.write("도서 정보를 찾을 수 없습니다.")
+            st.warning("도서 정보를 찾을 수 없습니다.")
             return None
 
-        item = items[0]  # 첫 번째 결과 사용
-        book_data = {
-            'title': item.find('ns:title', namespace).text or 'N/A',
-            'author': item.find('ns:author', namespace).text or 'N/A',
-            'pubDate': item.find('ns:pubDate', namespace).text or 'N/A',
-            'description': item.find('ns:description', namespace).text or 'N/A',
-            'isbn': item.find('ns:isbn', namespace).text or 'N/A',
-            'isbn13': item.find('ns:isbn13', namespace).text or 'N/A',
-            'priceSales': item.find('ns:priceSales', namespace).text or 'N/A',
-            'priceStandard': item.find('ns:priceStandard', namespace).text or 'N/A',
-            'publisher': item.find('ns:publisher', namespace).text or 'N/A',
-            'cover': item.find('ns:cover', namespace).text or 'N/A',
-            'salesPoint': item.find('ns:salesPoint', namespace).text or 'N/A',
-            'customerReviewRank': item.find('ns:customerReviewRank', namespace).text or 'N/A'
-        }
+        item = items[0]
+        fields = [
+            "title", "author", "pubDate", "description", "isbn", "isbn13",
+            "priceSales", "priceStandard", "publisher", "cover",
+            "salesPoint", "customerReviewRank",
+        ]
+        book_data = {}
+        for field in fields:
+            elem = item.find(f"ns:{field}", ALADIN_NAMESPACE)
+            book_data[field] = elem.text if elem is not None and elem.text else "N/A"
+
+        logger.info("도서 정보 조회 성공: %s", book_data.get("title", "N/A"))
         return book_data
+
+    except requests.Timeout:
+        st.error("알라딘 API 요청 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.")
+        logger.error("알라딘 API 타임아웃: ISBN=%s", isbn)
+        return None
     except requests.RequestException as e:
-        st.write(f"API 요청 중 오류가 발생했습니다: {e}")
+        st.error("API 요청 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
+        logger.error("알라딘 API 요청 실패: %s", e)
         return None
 
-# Gemini API를 사용해 책 설명을 생성하는 함수
+
 def generate_book_description(book_data: dict) -> str:
+    """Gemini API를 사용해 책 설명을 생성하는 함수"""
     prompt = (
         f"책 제목: {book_data['title']}\n"
         f"저자: {book_data['author']}\n"
@@ -66,69 +101,79 @@ def generate_book_description(book_data: dict) -> str:
         f"\n위 정보를 바탕으로 이 책에 대해 간단한 설명을 작성해 주세요."
     )
 
-    model = genai.GenerativeModel('gemini-pro')  # Gemini 모델 사용
-    chat_session = model.start_chat(history=[])
-    response = chat_session.send_message(prompt)
+    try:
+        model = genai.GenerativeModel(GEMINI_MODEL)
+        response = model.generate_content(prompt)
+        logger.info("책 설명 생성 완료")
+        return response.text
+    except Exception as e:
+        logger.error("Gemini 책 설명 생성 실패: %s", e)
+        return "설명 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요."
 
-    return response.text
 
-# 도서 정보와 설명을 JSON 파일로 저장하는 함수
-def save_description_to_json(book_data: dict, book_description: str) -> None:
+def save_description_to_json(book_data: dict, book_description: str) -> str:
+    """도서 정보와 설명을 JSON 파일로 저장하는 함수"""
     current_time = datetime.now().strftime("%Y%m%d_%H%M%S")
     file_name = f"book_description_{current_time}.json"
 
-    book_data["generated_description"] = book_description
-
+    data = {**book_data, "generated_description": book_description}
     with open(file_name, "w", encoding="utf-8") as file:
-        json.dump(book_data, file, ensure_ascii=False, indent=4)
-    print(f"설명과 책 정보가 {file_name} 파일에 저장되었습니다.")
+        json.dump(data, file, ensure_ascii=False, indent=4)
 
-# YOLOv8 모델 로드 함수
+    logger.info("JSON 저장 완료: %s", file_name)
+    return file_name
+
+
 @st.cache_resource
 def load_yolo_model():
+    """YOLOv8 모델 로드"""
     return YOLO("yolov8n.pt")
 
-yolo_model = load_yolo_model()
 
-# YOLOv8 객체 탐지 함수
-def yoloinf(image: Image) -> Image:
-    image = np.array(image)
-    results = yolo_model(image)
-    annotated_img = results[0].plot()  # 바운딩 박스 그리기
-    return Image.fromarray(annotated_img[..., ::-1])  # RGB 포맷으로 변환하여 반환
+def yoloinf(image: Image.Image) -> Image.Image:
+    """YOLOv8 객체 탐지"""
+    image_np = np.array(image)
+    results = load_yolo_model()(image_np)
+    annotated_img = results[0].plot()
+    return Image.fromarray(annotated_img[..., ::-1])
 
-# Gemini API를 사용하여 품질 평가 생성 함수
-def generate_quality_evaluation(front_cover: Image, back_cover: Image, spine: Image, page_edges: Image) -> str:
-    prompt = (
-        f"위 정보를 바탕으로 책의 품질 등급을 최상, 상, 중, 매입불가 중 하나로 평가하고, 그 이유를 설명해주세요.\n"
-        f"도서 품질 평가 기준:\n"
-        f"- 최상: 새것에 가까운 책, 변색 없음, 찢어진 흔적 없음, 닳은 흔적 없음, 낙서 없음.\n"
-        f"- 상: 약간의 사용감은 있으나 깨끗한 책, 희미한 변색, 작은 얼룩, 찢어진 흔적 없음, 약간의 모서리 해짐.\n"
-        f"- 중: 전체적인 변색, 2cm 이하의 찢어짐, 오염 있음, 낙서 있음.\n"
-        f"- 매입불가: 2cm 초과한 찢어짐, 심한 오염 및 낙서, 물에 젖은 흔적.\n"
-    )
 
-    model = genai.GenerativeModel('gemini-pro')
-    chat_session = model.start_chat(history=[])
-    response = chat_session.send_message(prompt)
+def generate_quality_evaluation(
+    front_cover: Image.Image,
+    back_cover: Image.Image,
+    spine: Image.Image,
+    page_edges: Image.Image,
+) -> str:
+    """Gemini Vision API를 사용하여 실제 이미지 기반 품질 평가"""
+    try:
+        model = genai.GenerativeModel(GEMINI_MODEL)
+        response = model.generate_content(
+            [QUALITY_PROMPT, front_cover, back_cover, spine, page_edges]
+        )
+        logger.info("품질 평가 생성 완료")
+        return response.text
+    except Exception as e:
+        logger.error("Gemini 품질 평가 실패: %s", e)
+        return "품질 평가 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요."
 
-    return response.text
 
-# main() 함수로 코드를 구조화
 def main():
-    st.title("Gemini-Bot")
+    st.set_page_config(page_title="중고 서적 평가 시스템", page_icon="📚")
+    st.title("📚 중고 서적 상태 평가 시스템")
+
+    if not GEMINI_API_KEY or not ALADIN_API_KEY:
+        st.error("API 키가 설정되지 않았습니다. .env 파일을 확인해주세요.")
+        return
 
     col1, col2 = st.columns(2)
 
-    # 책 정보 조회
     with col1:
-        if st.button("📚 책 정보 조회", key="book_info_button"):
+        if st.button("📚 책 정보 조회", key="book_info_button", use_container_width=True):
             st.session_state["show_isbn_input"] = True
             st.session_state["show_upload"] = False
 
-    # 판매 등급 판정
     with col2:
-        if st.button("⭐ 판매 등급 판정", key="grade_button"):
+        if st.button("⭐ 판매 등급 판정", key="grade_button", use_container_width=True):
             st.session_state["show_upload"] = True
             st.session_state["show_isbn_input"] = False
 
@@ -136,38 +181,66 @@ def main():
     if st.session_state.get("show_isbn_input", False):
         isbn = st.text_input("ISBN을 입력하세요")
         if isbn:
-            book_data = get_book_data_by_isbn(isbn)
+            with st.spinner("도서 정보를 조회하고 있습니다..."):
+                book_data = get_book_data_by_isbn(isbn)
             if book_data:
-                book_description = generate_book_description(book_data)
-                st.write("생성된 설명:", book_description)
-                save_description_to_json(book_data, book_description)
+                # 도서 커버 이미지 표시
+                if book_data.get("cover") and book_data["cover"] != "N/A":
+                    st.image(book_data["cover"], width=200)
+
+                with st.spinner("AI가 책 설명을 생성하고 있습니다..."):
+                    book_description = generate_book_description(book_data)
+                st.write("**생성된 설명:**", book_description)
+
+                file_name = save_description_to_json(book_data, book_description)
+                st.success(f"설명이 {file_name}에 저장되었습니다.")
 
     # 이미지 업로드 필드
     if st.session_state.get("show_upload", False):
         st.write("판매 등급 판정을 위해 4장의 이미지를 업로드하세요.")
-        front_cover = st.file_uploader("앞표지", type=["jpg", "png", "jpeg"])
-        back_cover = st.file_uploader("뒷표지", type=["jpg", "png", "jpeg"])
-        spine = st.file_uploader("책등", type=["jpg", "png", "jpeg"])
-        page_edges = st.file_uploader("책배", type=["jpg", "png", "jpeg"])
+
+        col_a, col_b = st.columns(2)
+        with col_a:
+            front_cover = st.file_uploader("앞표지", type=["jpg", "png", "jpeg"])
+            spine = st.file_uploader("책등", type=["jpg", "png", "jpeg"])
+        with col_b:
+            back_cover = st.file_uploader("뒷표지", type=["jpg", "png", "jpeg"])
+            page_edges = st.file_uploader("책배", type=["jpg", "png", "jpeg"])
 
         if front_cover and back_cover and spine and page_edges:
             st.success("이미지가 모두 업로드되었습니다.")
-            detected_front = yoloinf(Image.open(front_cover))
-            detected_back = yoloinf(Image.open(back_cover))
-            detected_spine = yoloinf(Image.open(spine))
-            detected_page_edges = yoloinf(Image.open(page_edges))
 
-            st.image(detected_front, caption="앞표지 탐지 결과")
-            st.image(detected_back, caption="뒷표지 탐지 결과")
-            st.image(detected_spine, caption="책등 탐지 결과")
-            st.image(detected_page_edges, caption="책배 탐지 결과")
+            # PIL 이미지로 변환
+            img_front = Image.open(front_cover)
+            img_back = Image.open(back_cover)
+            img_spine = Image.open(spine)
+            img_edges = Image.open(page_edges)
 
-            st.write("Gemini 품질 평가 요청 중...")
-            quality_reason = generate_quality_evaluation(front_cover, back_cover, spine, page_edges)
-            st.write("품질 평가 결과:", quality_reason)
+            # YOLO 탐지
+            with st.spinner("YOLO 객체 탐지 중..."):
+                detected_front = yoloinf(img_front)
+                detected_back = yoloinf(img_back)
+                detected_spine = yoloinf(img_spine)
+                detected_edges = yoloinf(img_edges)
+
+            col_r1, col_r2 = st.columns(2)
+            with col_r1:
+                st.image(detected_front, caption="앞표지 탐지 결과")
+                st.image(detected_spine, caption="책등 탐지 결과")
+            with col_r2:
+                st.image(detected_back, caption="뒷표지 탐지 결과")
+                st.image(detected_edges, caption="책배 탐지 결과")
+
+            # Gemini Vision으로 실제 이미지 전달
+            with st.spinner("Gemini AI가 품질을 평가하고 있습니다..."):
+                quality_reason = generate_quality_evaluation(
+                    img_front, img_back, img_spine, img_edges
+                )
+            st.subheader("품질 평가 결과")
+            st.write(quality_reason)
         else:
             st.warning("4장의 이미지를 모두 업로드해 주세요.")
 
-# main 함수 실행
+
 if __name__ == "__main__":
     main()
