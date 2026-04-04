@@ -24,6 +24,7 @@ YOLOv8과 Gemini Vision API를 활용하여 중고 서적의 품질 등급을 �
 | AI/ML | Google Gemini 2.0 Flash, YOLOv8 |
 | API | 알라딘 Open API |
 | Language | Python 3.10+ |
+| Testing | pytest |
 
 ## 설치 및 실행
 
@@ -49,24 +50,31 @@ streamlit run app.py
 
 ## 프로젝트 구조
 
-```
+```text
 used_book_grading/
-├── app.py                          # 진입점 (thin entry point)
+├── app.py                      # 진입점 (thin entry point)
 ├── src/
+│   ├── types.py                # 공유 타입 (BookData, DetectionResult, BookImages)
 │   ├── config/
-│   │   ├── settings.py             # 환경변수, 상수, 로깅 설정
-│   │   └── prompts.py              # AI 프롬프트 템플릿
+│   │   ├── settings.py         # 환경변수, 상수, 로깅 설정
+│   │   └── prompts.py          # AI 프롬프트 템플릿
 │   ├── services/
-│   │   ├── aladin.py               # 알라딘 API 도서 조회
-│   │   └── gemini.py               # Gemini AI 설명/품질 평가
+│   │   ├── aladin.py           # 알라딘 API 도서 조회
+│   │   └── gemini.py           # Gemini AI 설명/품질 평가
 │   ├── models/
-│   │   └── detector.py             # YOLOv8 객체 탐지 + 통계
+│   │   └── detector.py         # YOLOv8 객체 탐지 파이프라인
 │   └── ui/
-│       ├── book_info.py            # 도서 정보 조회 화면
-│       └── grading.py              # 판매 등급 판정 화면
-├── faster_RCNN_20241020_code.ipynb # Faster R-CNN 실험 노트북
-├── requirements.txt                # Python 의존성
-├── .env.example                    # 환경변수 템플릿
+│       ├── book_info.py        # 도서 정보 조회 화면
+│       └── grading.py          # 판매 등급 판정 화면
+├── tests/                      # pytest 테스트
+│   ├── conftest.py             # 테스트 fixture
+│   ├── test_types.py
+│   └── test_aladin.py
+├── notebooks/                  # 실험 노트북
+│   └── faster_RCNN_20241020_code.ipynb
+├── requirements.txt
+├── .env.example
+├── CLAUDE.md                   # 프로젝트 가이드 (for Claude Code)
 └── README.md
 ```
 

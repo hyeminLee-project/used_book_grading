@@ -13,10 +13,11 @@ from src.config.settings import (
     API_TIMEOUT,
     logger,
 )
+from src.types import BookData
 
 
-def fetch_book_by_isbn(isbn: str) -> Optional[dict]:
-    """알라딘 API에서 ISBN으로 도서 정보를 조회한다."""
+def fetch_book_by_isbn(isbn: str) -> Optional[BookData]:
+    """알라딘 API에��� ISBN으로 도서 정보를 조회한다."""
     url = (
         f"{ALADIN_BASE_URL}?ttbkey={ALADIN_API_KEY}"
         f"&itemIdType=ISBN&ItemId={isbn}&output=xml"
@@ -41,23 +42,24 @@ def fetch_book_by_isbn(isbn: str) -> Optional[dict]:
         return None
 
     item = items[0]
-    book_data = {}
-    for field in ALADIN_BOOK_FIELDS:
-        elem = item.find(f"ns:{field}", ALADIN_NAMESPACE)
-        book_data[field] = elem.text if elem is not None and elem.text else "N/A"
+    raw = {}
+    for field_name in ALADIN_BOOK_FIELDS:
+        elem = item.find(f"ns:{field_name}", ALADIN_NAMESPACE)
+        raw[field_name] = elem.text if elem is not None and elem.text else "N/A"
 
-    logger.info("도서 정보 조회 성공: %s", book_data.get("title", "N/A"))
-    return book_data
+    book = BookData.from_dict(raw)
+    logger.info("도서 정보 조회 성공: %s", book.title)
+    return book
 
 
-def save_book_to_json(book_data: dict, description: str) -> str:
+def save_book_to_json(book: BookData, description: str) -> str:
     """도서 정보와 AI 설명을 JSON 파일로 저장한다."""
     current_time = datetime.now().strftime("%Y%m%d_%H%M%S")
     file_name = f"book_description_{current_time}.json"
 
-    data = {**book_data, "generated_description": description}
+    data = {**book.to_dict(), "generated_description": description}
     with open(file_name, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
 
-    logger.info("JSON 저장 완료: %s", file_name)
+    logger.info("JSON ��장 완료: %s", file_name)
     return file_name

@@ -1,8 +1,6 @@
-from dataclasses import dataclass, field
-
 import numpy as np
 import streamlit as st
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 from ultralytics import YOLO
 
 from src.config.settings import (
@@ -10,25 +8,14 @@ from src.config.settings import (
     YOLO_MODEL_PATH,
     logger,
 )
+from src.types import BookImages, DetectionResult
 
-# COCO 클래스 중 책 관련
 BOOK_CLASS_ID = 73  # "book" in COCO
-
-
-@dataclass
-class DetectionResult:
-    """단일 이미지의 탐지 결과"""
-    annotated_image: Image.Image
-    book_detected: bool = False
-    book_confidence: float = 0.0
-    book_count: int = 0
-    total_objects: int = 0
-    detected_classes: list[str] = field(default_factory=list)
 
 
 @st.cache_resource
 def _load_model() -> YOLO:
-    logger.info("YOLO 모델 로드 중: %s", YOLO_MODEL_PATH)
+    logger.info("YOLO 모델 ���드 중: %s", YOLO_MODEL_PATH)
     return YOLO(YOLO_MODEL_PATH)
 
 
@@ -89,7 +76,6 @@ def _annotate_image(
         cls_name = class_names[cls_id]
         x1, y1, x2, y2 = box.xyxy[0].tolist()
 
-        # 책은 초록, 나머지는 빨강
         color = "#00CC66" if cls_id == BOOK_CLASS_ID else "#FF4444"
         draw.rectangle([x1, y1, x2, y2], outline=color, width=3)
 
@@ -101,13 +87,9 @@ def _annotate_image(
     return image
 
 
-def detect_all(
-    front: Image.Image,
-    back: Image.Image,
-    spine: Image.Image,
-    edges: Image.Image,
-) -> dict[str, DetectionResult]:
+def detect_all(images: BookImages) -> dict[str, DetectionResult]:
     """4장의 이미지를 한번에 탐지한다."""
-    labels = ["front_cover", "back_cover", "spine", "page_edges"]
-    images = [front, back, spine, edges]
-    return {label: detect(img) for label, img in zip(labels, images)}
+    return {
+        label: detect(img)
+        for label, img in zip(images.labels(), images.as_list())
+    }

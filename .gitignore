@@ -34,5 +34,10 @@ Thumbs.db
 # Generated files
 book_description_*.json
 
+# Testing
+.pytest_cache/
+htmlcov/
+.coverage
+
 # Jupyter
 .ipynb_checkpoints/

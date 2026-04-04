@@ -13,7 +13,7 @@ def render_book_info_section() -> None:
 
     with st.spinner("도서 정보를 조회하고 있습니다..."):
         try:
-            book_data = fetch_book_by_isbn(isbn)
+            book = fetch_book_by_isbn(isbn)
         except requests.Timeout:
             st.error("알라딘 API 요청 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.")
             return
@@ -21,19 +21,18 @@ def render_book_info_section() -> None:
             st.error("API 요청 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.")
             return
 
-    if not book_data:
+    if not book:
         st.warning("도서 정보를 찾을 수 없습니다.")
         return
 
-    # 도서 커버 이미지
-    if book_data.get("cover") and book_data["cover"] != "N/A":
-        st.image(book_data["cover"], width=200)
+    if book.cover and book.cover != "N/A":
+        st.image(book.cover, width=200)
 
-    st.markdown(f"**{book_data['title']}** — {book_data['author']}")
+    st.markdown(f"**{book.title}** — {book.author}")
 
     with st.spinner("AI가 책 설명을 생성하고 있습니다..."):
-        description = generate_book_description(book_data)
+        description = generate_book_description(book)
     st.write("**생성된 설명:**", description)
 
-    file_name = save_book_to_json(book_data, description)
+    file_name = save_book_to_json(book, description)
     st.success(f"설명이 {file_name}에 저장되었습니다.")

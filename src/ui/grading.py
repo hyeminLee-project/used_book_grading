@@ -3,13 +3,7 @@ from PIL import Image
 
 from src.models.detector import detect_all
 from src.services.gemini import evaluate_book_quality
-
-PART_LABELS = {
-    "front_cover": "앞표지",
-    "back_cover": "뒷표지",
-    "spine": "책등",
-    "page_edges": "책배",
-}
+from src.types import BookImages
 
 
 def render_grading_section() -> None:
@@ -30,26 +24,23 @@ def render_grading_section() -> None:
 
     st.success("이미지가 모두 업로드되었습니다.")
 
-    img_front = Image.open(front_file)
-    img_back = Image.open(back_file)
-    img_spine = Image.open(spine_file)
-    img_edges = Image.open(edges_file)
+    images = BookImages(
+        front_cover=Image.open(front_file),
+        back_cover=Image.open(back_file),
+        spine=Image.open(spine_file),
+        page_edges=Image.open(edges_file),
+    )
 
     # YOLO 객체 탐지
     with st.spinner("YOLO 객체 탐지 중..."):
-        results = detect_all(img_front, img_back, img_spine, img_edges)
+        results = detect_all(images)
 
-    # 탐지 결과 표시
     _render_detection_results(results)
-
-    # 탐지 통계
     _render_detection_stats(results)
 
     # Gemini Vision 품질 평가
     with st.spinner("Gemini AI가 품질을 평가하고 있습니다..."):
-        quality_result = evaluate_book_quality(
-            img_front, img_back, img_spine, img_edges
-        )
+        quality_result = evaluate_book_quality(images)
 
     st.divider()
     st.subheader("품질 평가 결과")
@@ -58,28 +49,30 @@ def render_grading_section() -> None:
 
 def _render_detection_results(results: dict) -> None:
     """탐지된 이미지를 2x2 그리드로 표시한다."""
+    labels_ko = BookImages.labels_ko()
     col1, col2 = st.columns(2)
     items = list(results.items())
 
     with col1:
         for key, det in items[:2]:
-            st.image(det.annotated_image, caption=f"{PART_LABELS[key]} 탐지 결과")
+            st.image(det.annotated_image, caption=f"{labels_ko[key]} 탐지 결과")
     with col2:
         for key, det in items[2:]:
-            st.image(det.annotated_image, caption=f"{PART_LABELS[key]} 탐지 결과")
+            st.image(det.annotated_image, caption=f"{labels_ko[key]} 탐지 결과")
 
 
 def _render_detection_stats(results: dict) -> None:
     """탐지 통계를 표시한다."""
+    labels_ko = BookImages.labels_ko()
     st.divider()
     st.subheader("탐지 통계")
 
     cols = st.columns(4)
     for i, (key, det) in enumerate(results.items()):
         with cols[i]:
-            label = PART_LABELS[key]
-            book_icon = "✅" if det.book_detected else "❌"
-            st.metric(label, f"{book_icon} 책 탐지")
+            label = labels_ko[key]
+            icon = "✅" if det.book_detected else "❌"
+            st.metric(label, f"{icon} 책 탐지")
             if det.book_detected:
                 st.caption(f"신뢰도: {det.book_confidence:.0%}")
             if det.detected_classes:
