@@ -51,7 +51,19 @@ streamlit run app.py
 
 ```
 used_book_grading/
-├── app.py                          # 메인 애플리케이션
+├── app.py                          # 진입점 (thin entry point)
+├── src/
+│   ├── config/
+│   │   ├── settings.py             # 환경변수, 상수, 로깅 설정
+│   │   └── prompts.py              # AI 프롬프트 템플릿
+│   ├── services/
+│   │   ├── aladin.py               # 알라딘 API 도서 조회
+│   │   └── gemini.py               # Gemini AI 설명/품질 평가
+│   ├── models/
+│   │   └── detector.py             # YOLOv8 객체 탐지 + 통계
+│   └── ui/
+│       ├── book_info.py            # 도서 정보 조회 화면
+│       └── grading.py              # 판매 등급 판정 화면
 ├── faster_RCNN_20241020_code.ipynb # Faster R-CNN 실험 노트북
 ├── requirements.txt                # Python 의존성
 ├── .env.example                    # 환경변수 템플릿
