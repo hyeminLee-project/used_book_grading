@@ -1,9 +1,11 @@
 import json
+import re
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
+import defusedxml.ElementTree as ET
 import requests
-import xml.etree.ElementTree as ET
 
 from src.config.settings import (
     ALADIN_API_KEY,
@@ -15,9 +17,17 @@ from src.config.settings import (
 )
 from src.types import BookData
 
+_ISBN_PATTERN = re.compile(r"^\d{10}(\d{3})?$")
+_OUTPUT_DIR = Path("output")
+
 
 def fetch_book_by_isbn(isbn: str) -> Optional[BookData]:
-    """알라딘 API에��� ISBN으로 도서 정보를 조회한다."""
+    """알라딘 API에서 ISBN으로 도서 정보를 조회한다."""
+    isbn = isbn.strip().replace("-", "")
+    if not _ISBN_PATTERN.match(isbn):
+        logger.warning("유효하지 않은 ISBN 형식: %s", isbn)
+        return None
+
     url = (
         f"{ALADIN_BASE_URL}?ttbkey={ALADIN_API_KEY}"
         f"&itemIdType=ISBN&ItemId={isbn}&output=xml"
@@ -54,12 +64,14 @@ def fetch_book_by_isbn(isbn: str) -> Optional[BookData]:
 
 def save_book_to_json(book: BookData, description: str) -> str:
     """도서 정보와 AI 설명을 JSON 파일로 저장한다."""
+    _OUTPUT_DIR.mkdir(exist_ok=True)
+
     current_time = datetime.now().strftime("%Y%m%d_%H%M%S")
-    file_name = f"book_description_{current_time}.json"
+    file_path = _OUTPUT_DIR / f"book_description_{current_time}.json"
 
     data = {**book.to_dict(), "generated_description": description}
-    with open(file_name, "w", encoding="utf-8") as f:
+    with open(file_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
 
-    logger.info("JSON ��장 완료: %s", file_name)
-    return file_name
+    logger.info("JSON 저장 완료: %s", file_path)
+    return str(file_path)

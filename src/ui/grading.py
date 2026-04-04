@@ -5,9 +5,32 @@ from src.models.detector import detect_all
 from src.services.gemini import evaluate_book_quality
 from src.types import BookImages
 
+ALLOWED_SIGNATURES = {
+    b"\xff\xd8\xff": "JPEG",
+    b"\x89PNG": "PNG",
+}
+MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10MB
+
+
+def _validate_image(uploaded_file, label: str) -> Image.Image | None:
+    """업로드된 파일의 매직바이트와 크기를 검증한다."""
+    if uploaded_file.size > MAX_IMAGE_SIZE:
+        st.error(f"{label}: 파일 크기가 10MB를 초과합니다.")
+        return None
+
+    header = uploaded_file.read(4)
+    uploaded_file.seek(0)
+
+    is_valid = any(header.startswith(sig) for sig in ALLOWED_SIGNATURES)
+    if not is_valid:
+        st.error(f"{label}: 유효하지 않은 이미지 파일입니다. JPG 또는 PNG만 지원합니다.")
+        return None
+
+    return Image.open(uploaded_file)
+
 
 def render_grading_section() -> None:
-    """이미지 업로드 → YOLO 탐지 → Gemini 품질 평가 섹션"""
+    """이미지 업로드 -> YOLO 탐지 -> Gemini 품질 평가 섹션"""
     st.write("판매 등급 판정을 위해 4장의 이미지를 업로드하세요.")
 
     col_a, col_b = st.columns(2)
@@ -22,13 +45,22 @@ def render_grading_section() -> None:
         st.warning("4장의 이미지를 모두 업로드해 주세요.")
         return
 
+    # 매직바이트 + 크기 검증
+    img_front = _validate_image(front_file, "앞표지")
+    img_back = _validate_image(back_file, "뒷표지")
+    img_spine = _validate_image(spine_file, "책등")
+    img_edges = _validate_image(edges_file, "책배")
+
+    if not all([img_front, img_back, img_spine, img_edges]):
+        return
+
     st.success("이미지가 모두 업로드되었습니다.")
 
     images = BookImages(
-        front_cover=Image.open(front_file),
-        back_cover=Image.open(back_file),
-        spine=Image.open(spine_file),
-        page_edges=Image.open(edges_file),
+        front_cover=img_front,
+        back_cover=img_back,
+        spine=img_spine,
+        page_edges=img_edges,
     )
 
     # YOLO 객체 탐지
@@ -44,7 +76,8 @@ def render_grading_section() -> None:
 
     st.divider()
     st.subheader("품질 평가 결과")
-    st.markdown(quality_result)
+    # unsafe_allow_html=False가 기본값이므로 스크립트 삽입 방지됨
+    st.markdown(quality_result, unsafe_allow_html=False)
 
 
 def _render_detection_results(results: dict) -> None:

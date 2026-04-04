@@ -1,7 +1,5 @@
 from unittest.mock import patch, MagicMock
 
-import pytest
-
 from src.services.aladin import fetch_book_by_isbn
 from src.types import BookData
 
@@ -52,3 +50,22 @@ class TestFetchBookByIsbn:
 
         result = fetch_book_by_isbn("0000000000")
         assert result is None
+
+    def test_rejects_invalid_isbn(self):
+        result = fetch_book_by_isbn("abc")
+        assert result is None
+
+    def test_rejects_isbn_with_special_chars(self):
+        result = fetch_book_by_isbn("123&ttbkey=hack")
+        assert result is None
+
+    def test_accepts_isbn_with_hyphens(self):
+        """하이픈이 포함된 ISBN-13도 정규화 후 허용한다."""
+        with patch("src.services.aladin.requests.get") as mock_get:
+            mock_response = MagicMock()
+            mock_response.content = MOCK_XML.encode("utf-8")
+            mock_response.raise_for_status = MagicMock()
+            mock_get.return_value = mock_response
+
+            result = fetch_book_by_isbn("978-1-234567-89-0")
+            assert isinstance(result, BookData)

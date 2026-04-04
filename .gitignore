@@ -32,6 +32,7 @@ Thumbs.db
 *.pt
 
 # Generated files
+output/
 book_description_*.json
 
 # Testing
