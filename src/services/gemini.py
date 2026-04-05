@@ -1,4 +1,5 @@
 import google.generativeai as genai
+from google.api_core.exceptions import GoogleAPIError
 
 from src.config.prompts import BOOK_DESCRIPTION_PROMPT, QUALITY_EVALUATION_PROMPT
 from src.config.settings import GEMINI_API_KEY, GEMINI_MODEL, logger
@@ -22,7 +23,7 @@ def generate_book_description(book: BookData) -> str:
         response = _get_model().generate_content(prompt)
         logger.info("책 설명 생성 완료")
         return response.text
-    except Exception as e:
+    except (GoogleAPIError, ValueError) as e:
         logger.error("Gemini 책 설명 생성 실패: %s", e)
         return "설명 생성 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요."
 
@@ -35,6 +36,6 @@ def evaluate_book_quality(images: BookImages) -> str:
         )
         logger.info("품질 평가 생성 완료")
         return response.text
-    except Exception as e:
+    except (GoogleAPIError, ValueError) as e:
         logger.error("Gemini 품질 평가 실패: %s", e)
         return "품질 평가 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요."

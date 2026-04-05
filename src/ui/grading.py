@@ -1,3 +1,5 @@
+from typing import Optional
+
 import streamlit as st
 from PIL import Image
 
@@ -12,7 +14,7 @@ ALLOWED_SIGNATURES = {
 MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10MB
 
 
-def _validate_image(uploaded_file, label: str) -> Image.Image | None:
+def _validate_image(uploaded_file, label: str) -> Optional[Image.Image]:
     """업로드된 파일의 매직바이트와 크기를 검증한다."""
     if uploaded_file.size > MAX_IMAGE_SIZE:
         st.error(f"{label}: 파일 크기가 10MB를 초과합니다.")
